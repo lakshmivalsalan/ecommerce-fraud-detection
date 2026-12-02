@@ -10,8 +10,8 @@
   <form class="panel" method="post">
     <h3 class="panel-title">Transaction details</h3>
     <div class="grid2">
-      <label>Purchase value ($)<input type="number" name="value" min="0" step="1" value="{{ form.value }}" required></label>
-      <label>Customer age<input type="number" name="age" min="18" max="100" value="{{ form.age }}" required></label>
+      <label>Purchase value ($)<input type="number" name="value" min="{{ limits.value[0] }}" max="{{ limits.value[1] }}" step="0.01" value="{{ form.value }}" required></label>
+      <label>Customer age<input type="number" name="age" min="{{ limits.age[0] }}" max="{{ limits.age[1] }}" step="1" value="{{ form.age }}" required></label>
       <label>Sex
         <select name="sex">{% for s in ['M','F'] %}<option {{ 'selected' if form.sex == s }}>{{ s }}</option>{% endfor %}</select>
       </label>
@@ -21,12 +21,25 @@
       <label>Traffic source
         <select name="source">{% for s in ['SEO','Ads','Direct'] %}<option {{ 'selected' if form.source == s }}>{{ s }}</option>{% endfor %}</select>
       </label>
-      <label>IP address<input type="text" name="ip" value="{{ form.ip }}" required></label>
-      <label>Signup time<input type="text" name="signup" value="{{ form.signup }}" placeholder="YYYY-MM-DD HH:MM:SS" required></label>
-      <label>Purchase time<input type="text" name="purchase" value="{{ form.purchase }}" placeholder="YYYY-MM-DD HH:MM:SS" required></label>
+      <label>IP address<input type="text" name="ip" value="{{ form.ip }}" placeholder="e.g. 66.249.66.1" pattern="^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$" title="4 numbers from 0 to 255 separated by dots, e.g. 66.249.66.1" required></label>
+      <label>Signup time
+    <input type="text" name="signup"
+    value="{{ form.signup }}"
+    placeholder="YYYY-MM-DD HH:MM:SS"
+    pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}"
+    required>
+</label>
+
+<label>Purchase time
+    <input type="text" name="purchase"
+    value="{{ form.purchase }}"
+    placeholder="YYYY-MM-DD HH:MM:SS"
+    pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}"
+    required>
+</label>
     </div>
     <label class="full">Accounts that used this device in the review period
-      <input type="number" name="devices" min="1" step="1" value="{{ form.devices }}" required>
+      <input type="number" name="devices" min="{{ limits.devices[0] }}" max="{{ limits.devices[1] }}" step="1" value="{{ form.devices }}" required>
       <small>Count every account on the same device, including this one.</small>
     </label>
     <button class="btn primary wide" type="submit">Check risk</button>
@@ -35,7 +48,7 @@
 
   <div class="panel result">
     <h3 class="panel-title">Result</h3>
-    {% if error %}<div class="alert">{{ error }}</div>{% endif %}
+    {% if errors %}<div class="alert"><b>Please fix the following:</b><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
     {% if result %}
       {% set pct = (result.prob * 100) %}
       <div class="gauge tier-{{ result.tier|lower }}">

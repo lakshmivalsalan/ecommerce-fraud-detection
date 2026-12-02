@@ -165,6 +165,35 @@ class FraudEngine:
             out["actual_fraud"] = raw["class"].values
         return out
 
+    # Typical values used to test each detail (most common / median in Fraud_Data.csv)
+    TYPICAL = {"value": 35, "age": 33, "sex": "M", "browser": "Chrome", "source": "SEO"}
+
+    def other_drivers(self, base_row, prob, min_drop=0.1):
+        """Find which other details raise the risk.
+
+        Each detail is replaced, one at a time, with a typical value. If the
+        fraud probability drops by at least min_drop, that detail is listed.
+        """
+        tests = []
+        row = base_row.iloc[0]
+        if row["purchase_value"] != self.TYPICAL["value"]:
+            tests.append(("purchase_value", self.TYPICAL["value"], f"purchase value ${row['purchase_value']:g}"))
+        if row["age"] != self.TYPICAL["age"]:
+            tests.append(("age", self.TYPICAL["age"], f"customer age {int(row['age'])}"))
+        if row["browser"] != self.TYPICAL["browser"]:
+            tests.append(("browser", self.TYPICAL["browser"], f"{row['browser']} browser"))
+        if row["source"] != self.TYPICAL["source"]:
+            tests.append(("source", self.TYPICAL["source"], f"{row['source']} traffic source"))
+        if row["sex"] != self.TYPICAL["sex"]:
+            tests.append(("sex", self.TYPICAL["sex"], f"sex {row['sex']}"))
+        if not tests:
+            return []
+        variants = pd.concat([base_row.assign(**{col: val}) for col, val, _ in tests], ignore_index=True)
+        _, enc = self.make_features(variants)
+        probs = self.model.predict_proba(enc.astype(float))[:, 1]
+        found = [(prob - p, text) for p, (_, _, text) in zip(probs, tests) if prob - p >= min_drop]
+        return [text for _, text in sorted(found, reverse=True)]
+
     def score_one(self, signup, purchase, value, age, sex, browser, source, ip_num, devices):
         row = pd.DataFrame({
             "signup_time": [signup], "purchase_time": [purchase],
@@ -194,6 +223,11 @@ class FraudEngine:
             reasons.append(("warn", f"Device used by {int(devices)} accounts"))
         else:
             reasons.append(("ok", "Device used by this account only"))
+        if tier != "Low":
+            # a detail counts if removing it lowers the risk clearly (by 0.1, or by 40% for Medium scores)
+            drivers = self.other_drivers(row, prob, min_drop=min(0.1, 0.4 * prob))
+            if drivers:
+                reasons.append(("warn", "Risky combination of details: " + ", ".join(drivers)))
         reasons.append(("info", f"IP address is from {d['country'].iloc[0]}"))
 
         return {"prob": prob, "tier": tier, "action": TIER_ACTION[tier], "reasons": reasons,

@@ -5,7 +5,9 @@ Suspicious Activity Detection: Flask web application for the mini project
 Run with:   python app.py      then open  http://127.0.0.1:5000
 """
 import io
+import re
 import uuid
+from datetime import datetime
 
 import pandas as pd
 from flask import Flask, render_template, request, redirect, url_for, send_file, flash
@@ -41,35 +43,84 @@ def home():
     return render_template("index.html", active="home")
 
 
+# ---------------------------------------------------------------- validation
+LIMITS = {"value": (1, 1000), "age": (18, 100), "devices": (1, 100)}
+CHOICES = {"sex": ["M", "F"], "browser": ["Chrome", "IE", "Safari", "FireFox", "Opera"],
+           "source": ["SEO", "Ads", "Direct"]}
+DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+IP_PATTERN = re.compile(r"^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$")
+
+
+def parse_date(text, label, errors):
+    """Accept only the full format YYYY-MM-DD HH:MM:SS."""
+    try:
+        when = datetime.strptime(text.strip(), DATE_FORMAT)
+    except ValueError:
+        errors.append(f"{label} must be a full date and time like 2015-05-01 09:30:00.")
+        return None
+    if when.year < 2000 or when > datetime.now():
+        errors.append(f"{label} must be between the year 2000 and today.")
+        return None
+    return when
+
+
+def validate(form):
+    """Check every field. Returns (clean values, list of error messages)."""
+    errors, clean = [], {}
+
+    value_text = form["value"].strip()
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", value_text):
+        errors.append("Purchase value must be a number with at most 2 decimal places.")
+    else:
+        value = float(value_text)
+        lo, hi = LIMITS["value"]
+        if not lo <= value <= hi:
+            errors.append(f"Purchase value must be between ${lo} and ${hi}.")
+        clean["value"] = value
+
+    for key, label in (("age", "Customer age"), ("devices", "Device account count")):
+        text = form[key].strip()
+        lo, hi = LIMITS[key]
+        if not text.isdigit():
+            errors.append(f"{label} must be a whole number.")
+        elif not lo <= int(text) <= hi:
+            errors.append(f"{label} must be between {lo} and {hi}.")
+        else:
+            clean[key] = int(text)
+
+    for key, allowed in CHOICES.items():
+        if form[key] not in allowed:
+            errors.append(f"Please choose a valid {key}.")
+
+    ip_text = form["ip"].strip()
+    if not IP_PATTERN.match(ip_text):
+        errors.append("IP address must have 4 numbers from 0 to 255 separated by dots, like 66.249.66.1.")
+    else:
+        clean["ip_num"] = ip_to_number(ip_text)
+
+    signup = parse_date(form["signup"], "Signup time", errors)
+    purchase = parse_date(form["purchase"], "Purchase time", errors)
+    if signup and purchase and purchase < signup:
+        errors.append("Purchase time cannot be before the signup time.")
+    clean["signup"], clean["purchase"] = signup, purchase
+    return clean, errors
+
+
 @app.route("/check", methods=["GET", "POST"])
 def check():
-    form = {"value": 40, "age": 33, "sex": "M", "browser": "Chrome", "source": "SEO",
+    form = {"value": "40", "age": "33", "sex": "M", "browser": "Chrome", "source": "SEO",
             "ip": "66.249.66.1", "signup": "2015-05-01 09:30:00",
-            "purchase": "2015-06-12 18:45:00", "devices": 1}
-    result, error = None, None
+            "purchase": "2015-06-12 18:45:00", "devices": "1"}
+    result, errors = None, []
     if request.method == "POST":
         form.update({k: request.form.get(k, v) for k, v in form.items()})
-        try:
-            value = float(form["value"]); age = int(form["age"]); devices = int(form["devices"])
-        except ValueError:
-            error = "Purchase value, age and device count must be numbers."
-        else:
-            ip_num = ip_to_number(form["ip"])
-            signup = pd.to_datetime(form["signup"], errors="coerce")
-            purchase = pd.to_datetime(form["purchase"], errors="coerce")
-            if ip_num is None:
-                error = "The IP address should look like 66.249.66.1."
-            elif pd.isna(signup) or pd.isna(purchase):
-                error = "Dates should look like 2015-05-01 09:30:00."
-            elif purchase < signup:
-                error = "The purchase time is before the signup time."
-            elif devices < 1:
-                error = "The device count must be at least 1."
-            else:
-                result = engine.score_one(signup, purchase, value, age, form["sex"],
-                                          form["browser"], form["source"], ip_num, devices)
+        clean, errors = validate(form)
+        if not errors:
+            result = engine.score_one(pd.Timestamp(clean["signup"]), pd.Timestamp(clean["purchase"]),
+                                      clean["value"], clean["age"], form["sex"], form["browser"],
+                                      form["source"], clean["ip_num"], clean["devices"])
     return render_template("check.html", active="check", form=form, result=result,
-                           error=error, cfg=engine.config)
+                           errors=errors, cfg=engine.config, limits=LIMITS)
 
 
 @app.route("/batch", methods=["GET", "POST"])
