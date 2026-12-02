@@ -33,3 +33,17 @@ Then open http://127.0.0.1:5000 in a browser.
 
 ## Results on the unseen test set (22,667 transactions)
 ROC-AUC 0.843 · PR-AUC 0.721 · High-tier precision 99.6% · 71.6% of fraud caught in High + Medium.
+
+## Application Screenshots
+
+### Home Page
+[![Home Page](screenshots/home.png)](screenshots/home.png)
+
+### Check Transaction
+[![Check Transaction](screenshots/single_transaction_check.png)](screenshots/single_transaction_check.png)
+
+### Batch Review
+[![Batch Review](screenshots/batch_review.png)](screenshots/batch_review.png)
+
+### Batch Review Results
+[![Batch Review Results](screenshots/review_batch_second_page.png)](screenshots/review_batch_second_page.png)
